@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TB-Stream</title>
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--text:#191a1c;--muted:#6b6e75;--line:#e2e2de;--accent:#0f7b5f;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#111214;--card:#1a1c1f;--text:#e9eaec;--muted:#94979e;--line:#2a2d31;--accent:#3fc39c;--on:#07201a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+h1{font-size:20px;margin:0 auto 0 0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:20px 0 8px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}
+button.primary{background:var(--accent);color:var(--on);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#search{width:100%}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+summary,.row{display:flex;gap:10px;align-items:center;padding:11px 13px}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+.row{border-top:1px solid var(--line)}
+.card>.row:first-child{border-top:0}
+.grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:13px}
+.bar{height:3px;background:var(--line);border-radius:2px;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+#message{padding:10px 13px;border-radius:8px;border:1px solid var(--accent);margin-bottom:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>TB-Stream</h1>
+  <button id="refresh">Refresh</button>
+  <button id="keyButton">API key</button>
+</header>
+<div id="message" role="status" hidden></div>
+
+<form id="keyForm" class="card" hidden>
+  <div class="row">
+    <label class="grow">TorBox API key (from torbox.app, Settings)
+      <input id="key" type="password" autocomplete="off" required style="width:100%">
+    </label>
+    <button class="primary">Save</button>
+  </div>
+</form>
+
+<div id="library" hidden>
+  <input id="search" type="search" placeholder="Search your library" aria-label="Search">
+  <header style="margin:8px 0 0">
+    <select id="kind" aria-label="Source">
+      <option value="">All sources</option><option value="t">Torrents</option>
+      <option value="u">Usenet</option><option value="w">Web downloads</option>
+    </select>
+    <select id="sort" aria-label="Sort">
+      <option value="added">Newest first</option><option value="name">Name</option><option value="size">Largest first</option>
+    </select>
+    <span id="count" class="meta"></span>
+  </header>
+  <section id="continue"></section>
+  <h2>Library</h2>
+  <div id="items"></div>
+</div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let items = [], progress = {}, open = new Set(), lastError = "";
+
+// All names come from torrents, so build DOM nodes with textContent, never innerHTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(Boolean));
+  return node;
+}
+function say(text) { $("message").textContent = text; $("message").hidden = !text; }
+async function api(path, body) {
+  const res = await fetch(path, body && {method: "POST", body: JSON.stringify(body),
+    headers: {"Content-Type": "application/json", "X-TBStream": "1"}});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+const size = n => n >= 1e9 ? (n / 2**30).toFixed(1) + " GB" : Math.round(n / 2**20) + " MB";
+const clock = s => [s / 3600, s / 60 % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":");
+const keyOf = (item, file) => `${item.kind}-${item.id}-${file.id}`;
+
+async function play(item, file, fromStart = false) {
+  say(`Opening ${file.name} in mpv…`);
+  try {
+    await api("/api/play", {kind: item.kind, id: item.id, file_id: file.id, from_start: fromStart});
+    say("");
+  } catch (e) { say(e.message); }
+}
+async function setWatched(key, watched) {
+  try { await api("/api/watched", {key, watched}); await poll(true); }
+  catch (e) { say(e.message); }
+}
+
+function fileRow(item, file, label) {
+  const key = keyOf(item, file), p = progress[key] || {};
+  const resume = p.position > 0 && p.duration > 0;
+  const info = [size(file.size), p.watched && "Watched", resume && "at " + clock(p.position),
+    file.subs.length && `${file.subs.length} subtitle file(s)`].filter(Boolean).join(" · ");
+  const bar = resume && el("div", {className: "bar"}, el("i"));
+  if (bar) bar.firstChild.style.width = Math.min(100, p.position / p.duration * 100) + "%";
+  return el("div", {className: "row"},
+    el("div", {className: "grow"}, el("div", {textContent: label || file.name}),
+      el("div", {className: "meta", textContent: info}), bar),
+    el("button", {textContent: p.watched ? "Unwatch" : "✓", title: p.watched ? "Mark unwatched" : "Mark watched",
+      onclick: () => setWatched(key, !p.watched)}),
+    resume && el("button", {textContent: "Restart", onclick: () => play(item, file, true)}),
+    el("button", {className: "primary", textContent: resume ? "Resume" : "Play", onclick: () => play(item, file)}));
+}
+
+function card(item) {
+  if (item.files.length === 1)
+    return el("div", {className: "card"}, fileRow(item, item.files[0], item.name));
+  const id = item.kind + item.id;
+  const seen = item.files.filter(f => progress[keyOf(item, f)]?.watched).length;
+  const body = el("div");
+  const fill = () => body.replaceChildren(...item.files.map(f => fileRow(item, f)));
+  const details = el("details", {className: "card", open: open.has(id)},
+    el("summary", {}, el("div", {className: "grow"}, el("div", {textContent: item.name}),
+      el("div", {className: "meta", textContent: `${item.files.length} videos · ${size(item.size)} · ${seen} watched`})),
+      el("span", {className: "meta", textContent: "▾"})), body);
+  if (details.open) fill();
+  details.ontoggle = () => { if (details.open) { open.add(id); fill(); } else open.delete(id); };
+  return details;
+}
+
+function render() {
+  const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const sort = $("sort").value;
+  const shown = items.filter(i => {
+    const text = (i.name + " " + i.files.map(f => f.name).join(" ")).toLowerCase().replace(/[._]/g, " ");
+    return (!$("kind").value || i.kind === $("kind").value) && words.every(w => text.includes(w));
+  }).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, undefined, {numeric: true})
+    : sort === "size" ? b.size - a.size : b.added.localeCompare(a.added));
+  $("count").textContent = `${shown.length} of ${items.length}`;
+  $("items").replaceChildren(...(shown.length ? shown.map(card)
+    : [el("p", {className: "meta", textContent: items.length ? "No matches." : "No playable videos in your library yet."})]));
+
+  const recent = items.flatMap(item => item.files.map(file => ({item, file, p: progress[keyOf(item, file)]})))
+    .filter(x => x.p && x.p.position > 0).sort((a, b) => b.p.updated - a.p.updated).slice(0, 5);
+  $("continue").replaceChildren(...(recent.length && !words.length ? [el("h2", {textContent: "Continue watching"}),
+    el("div", {className: "card"}, ...recent.map(x => fileRow(x.item, x.file)))] : []));
+}
+
+async function poll(force) {
+  const data = await api("/api/progress");
+  if (data.error && data.error !== lastError) say("Playback problem: " + data.error);
+  lastError = data.error;
+  if (force || JSON.stringify(data.progress) !== JSON.stringify(progress)) { progress = data.progress; render(); }
+}
+
+async function load(fresh) {
+  say("Loading your library…");
+  try {
+    const data = await api("/api/library" + (fresh ? "?refresh=1" : ""));
+    items = data.items;
+    $("library").hidden = false;
+    say(data.errors.length ? "Some sources failed: " + data.errors.join("; ") : "");
+    await poll(true);
+  } catch (e) { say(e.message); }
+}
+
+$("search").oninput = $("kind").onchange = $("sort").onchange = render;
+$("refresh").onclick = () => load(true);
+$("keyButton").onclick = () => { $("keyForm").hidden = !$("keyForm").hidden; };
+$("keyForm").onsubmit = async e => {
+  e.preventDefault();
+  say("Checking the key…");
+  try {
+    await api("/api/key", {api_key: $("key").value});
+    $("key").value = ""; $("keyForm").hidden = true;
+    await load(false);
+  } catch (err) { say(err.message); }
+};
+
+(async () => {
+  try {
+    const status = await api("/api/status");
+    if (!status.has_key) $("keyForm").hidden = false;
+    else await load(false);
+    if (!status.mpv) say("mpv was not found. Install it, then reload this page (see README).");
+  } catch (e) { say(e.message); }
+  setInterval(() => { if (!document.hidden && !$("library").hidden) poll().catch(() => {}); }, 5000);
+})();
+</script>
+</body>
+</html>
