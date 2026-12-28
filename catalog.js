@@ -2,7 +2,10 @@
 "use strict";
 (function (root) {
   // The first of these ends the title: "Heat 1995 1080p BluRay" is "Heat".
-  const TAGS = /\b(2160p|1080[pi]|720p|576p|480p|4k|uhd|blu ?ray|b[dr]rip|web ?dl|web ?rip|web|hdtv|dvd ?rip|hdrip|remux|x26[45]|h ?26[45]|hevc|avc|10bit|proper|repack|extended|unrated|imax|complete|multi|dual audio)\b/i;
+  const TAGS = /\b(2160p|1080[pi]|720p|576p|480p|4k|uhd|blu ?ray|b[dr]rip|web ?dl|web ?rip|hdtv|dvd ?rip|hdrip|remux|x26[45]|h ?26[45]|hevc|avc|10bit)\b/i;
+  const WEB = /\bWEB\b/;  // capitals only: "Madame Web" is a title
+  // Also real words ("A Complete Unknown"), so dropped only from the end of an already cut title.
+  const SOFT = /(?: (?:complete|proper|repack|extended|unrated|imax|multi|dual audio))+$/i;
   const EPISODE = /\bs(\d{1,2}) ?e(\d{1,3})|\b(\d{1,2})x(\d{2,3})\b/i;
   const SEASON = /\b(?:season|series) ?(\d{1,2})\b|\bs(\d{1,2})\b/i;
 
@@ -18,15 +21,18 @@
     let m = EPISODE.exec(text);
     if (m) { season = Number(m[1] ?? m[3]); episode = Number(m[2] ?? m[4]); cut(m); }
     else if ((m = SEASON.exec(text))) { season = Number(m[1] ?? m[2]); cut(m); }
-    else if ((m = / - (\d{1,3})(?:v\d)?(?= |$)/.exec(text))) { season = 1; episode = Number(m[1]); cut(m); }
+    else if ((m = / - (\d{2,3})(?:v\d)?(?= |$)/.exec(text))) { season = 1; episode = Number(m[1]); cut(m); }
     cut(TAGS.exec(text));
+    cut(WEB.exec(text));
 
     // The last year wins, and a year at the very start is a title ("1917 2019", "2012").
     const years = [...text.slice(0, end).matchAll(/\b(19|20)\d\d\b/g)].filter(y => y.index > 0);
     const year = years.length ? Number(years[years.length - 1][0]) : null;
     if (year) end = years[years.length - 1].index;
 
-    return {title: text.slice(0, end).replace(/[\s\-–:]+$/, "").trim(), year, season, episode};
+    let title = text.slice(0, end).replace(/[\s\-–:]+$/, "");
+    if (end < text.length) title = title.replace(SOFT, "");
+    return {title: title.trim(), year, season, episode};
   }
 
   const norm = title => String(title).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -79,12 +85,39 @@
   function bestMatch(card, metas) {
     return (metas || []).find(meta => {
       const year = parseInt(meta.releaseInfo || meta.year, 10);
+      // "Wonder Woman 1984" with no release year: the number belongs to the title.
+      if (card.year && norm(meta.name) === norm(`${card.title} ${card.year}`)) return true;
       return norm(meta.name) === norm(card.title) &&
         (!card.year || !year || Math.abs(year - card.year) <= 1);
     }) || null;
   }
 
-  const catalog = {parseName, buildCatalog, bestMatch, norm};
+  // ---- what has been watched. progress: {"kind-item-file": {position, watched, updated}} ----
+  const keyOf = e => `${e.item.kind}-${e.item.id}-${e.file.id}`;
+
+  // Two copies of one episode are one thing to watch. So are two copies of a film, but
+  // not its small extras.
+  function idOf(card, e) {
+    if (card.type === "series") return e.episode === null ? keyOf(e) : `${e.season}x${e.episode}`;
+    return e.file.size >= card.entries[0].file.size / 2 ? "film" : keyOf(e);
+  }
+
+  function watchState(card, progress) {
+    const state = e => progress[keyOf(e)] || {};
+    const seen = new Set(card.entries.filter(e => state(e).watched).map(e => idOf(card, e)));
+    const unseen = e => !seen.has(idOf(card, e));
+    const touched = card.entries.filter(e => state(e).updated)
+      .sort((a, b) => state(b).updated - state(a).updated)[0];
+    const resume = touched && state(touched).position > 0;
+    const after = touched && card.type === "series" &&
+      card.entries.slice(card.entries.indexOf(touched) + 1).find(unseen);
+    const next = (resume && touched) || after || card.entries.find(unseen) || card.entries[0];
+    const done = card.entries.every(e => !unseen(e));
+    return {next, done, lastSeen: touched ? state(touched).updated : 0,
+      watching: !!(resume || (card.type === "series" && seen.size && !done))};
+  }
+
+  const catalog = {parseName, buildCatalog, bestMatch, norm, watchState};
   if (typeof module !== "undefined") module.exports = catalog;
   else root.catalog = catalog;
 })(typeof window === "undefined" ? null : window);

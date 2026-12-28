@@ -2,7 +2,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");
-const {parseName, buildCatalog, bestMatch} = require("./catalog.js");
+const {parseName, buildCatalog, bestMatch, watchState} = require("./catalog.js");
 
 const item = (id, name, files, added = "") => ({kind: "t", id, name, added,
   files: files.map((f, i) => ({id: i, name: f, size: 1, subs: []}))});
@@ -37,4 +37,32 @@ test("artwork needs the same title and a close year", () => {
   assert.strictEqual(bestMatch({title: "heat", year: 1995}, metas).id, "right");
   assert.strictEqual(bestMatch({title: "Heat", year: 2020}, metas), null);
   assert.strictEqual(bestMatch({title: "The Office", year: null}, [{name: "Office", releaseInfo: "2005–2013"}]) !== null, true);
+});
+
+test("words and numbers that belong to the title", () => {
+  const title = name => parseName(name).title;
+  assert.strictEqual(title("A.Complete.Unknown.2024.1080p.mkv"), "A Complete Unknown");
+  assert.strictEqual(title("Madame.Web.2024.1080p.mkv"), "Madame Web");
+  assert.strictEqual(title("Show.Extended.1080p.mkv"), "Show");
+  assert.strictEqual(title("Movie.2020.WEB.x264.mkv"), "Movie");
+  assert.strictEqual(parseName("Kill Bill - 2 (2004).mkv").episode, null);
+  const card = {title: "Wonder Woman", year: 1984};
+  assert.ok(bestMatch(card, [{name: "Wonder Woman 1984", releaseInfo: "2020"}]));
+});
+
+test("next episode and continue watching", () => {
+  const [card] = buildCatalog([{kind: "t", id: 1, name: "Show.S01", added: "", files:
+    ["E01.2160p", "E01.1080p", "E02", "E03", "E04"].map((n, i) =>
+      ({id: i, name: `Show.S01${n}.mkv`, size: 10 - i, subs: []}))}]);
+  const state = progress => {
+    const s = watchState(card, progress);
+    return [s.next.file.id, s.watching, s.done];
+  };
+  const seen = updated => ({position: 0, watched: true, updated});
+  assert.deepStrictEqual(state({}), [0, false, false]);
+  assert.deepStrictEqual(state({"t-1-0": seen(1)}), [2, true, false]);  // not the 1080p copy of E01
+  assert.deepStrictEqual(state({"t-1-3": seen(1)}), [4, true, false]);  // carries on after E03
+  assert.deepStrictEqual(state({"t-1-2": {position: 50, updated: 2}, "t-1-3": seen(1)}), [2, true, false]);
+  assert.deepStrictEqual(state({"t-1-1": seen(1), "t-1-2": seen(2), "t-1-3": seen(3), "t-1-4": seen(4)}),
+    [0, false, true]);
 });

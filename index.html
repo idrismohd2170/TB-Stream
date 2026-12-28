@@ -97,7 +97,7 @@ let cards = [], progress = {}, lastError = "", loaded = false, season = null, sh
 const details = new Map(), queue = [], queued = new Set();
 let active = 0;
 let art = {};  // card key -> {id, poster} or {miss: time}
-try { art = JSON.parse(localStorage.getItem("tb.art")) || {}; } catch (e) { /* start empty */ }
+try { art = JSON.parse(localStorage.getItem("tb.art2")) || {}; } catch (e) { /* start empty */ }
 
 // All names come from torrents, so build DOM nodes with textContent, never innerHTML.
 function el(tag, props = {}, ...children) {
@@ -140,7 +140,7 @@ async function pump() {
     const found = await getJson(`${META}/catalog/${card.type}/top/search=${encodeURIComponent(card.title)}.json`);
     const match = catalog.bestMatch(card, found.metas);
     art[card.key] = match ? {id: match.imdb_id || match.id, poster: match.poster} : {miss: Date.now()};
-    try { localStorage.setItem("tb.art", JSON.stringify(art)); } catch (e) { /* cache only */ }
+    try { localStorage.setItem("tb.art2", JSON.stringify(art)); } catch (e) { /* cache only */ }
     queued.delete(card.key);
     if (match) {
       document.querySelectorAll("[data-card]").forEach(node => {
@@ -169,9 +169,7 @@ function fullMeta(card) {
 const keyOf = e => `${e.item.kind}-${e.item.id}-${e.file.id}`;
 const stateOf = e => progress[keyOf(e)] || {};
 const started = e => stateOf(e).position > 0 && stateOf(e).duration > 0;
-const lastSeen = card => Math.max(0, ...card.entries.filter(started).map(e => stateOf(e).updated));
-const nextEntry = card => card.entries.filter(started).sort((a, b) => stateOf(b).updated - stateOf(a).updated)[0]
-  || card.entries.find(e => !stateOf(e).watched) || card.entries[0];
+const nextEntry = card => catalog.watchState(card, progress).next;
 const bar = e => {
   if (!started(e)) return null;
   const fill = el("i");
@@ -201,10 +199,10 @@ function openTitle(card) { season = null; location.hash = titleHash(card); }
 function poster(card) {
   wantArt(card);
   const count = card.type === "series" ? `${card.entries.length} ep` : "";
-  const seen = card.entries.every(e => stateOf(e).watched);
+  const {next, done: seen} = catalog.watchState(card, progress);
   const picture = el("div", {className: "art"}, el("span", {textContent: card.title}), image(art[card.key]?.poster),
     (seen || count) && el("div", {className: "badge" + (seen ? " done" : ""), textContent: seen ? "✓ Watched" : count}),
-    bar(nextEntry(card)));
+    bar(next));
   picture.style.setProperty("--hue", hue(card.title));
   const node = el("button", {className: "poster", title: card.title, onclick: () => openTitle(card)},
     picture, el("div", {className: "name", textContent: card.title}),
@@ -282,7 +280,8 @@ function view(route, words) {
     const list = route === "#movies" ? movies : series;
     return [el("h2", {textContent: route === "#movies" ? "Movies" : "Series"}), list.length ? grid(list) : note("Nothing here yet.")];
   }
-  const watching = cards.filter(lastSeen).sort((a, b) => lastSeen(b) - lastSeen(a));
+  const watching = cards.map(card => [card, catalog.watchState(card, progress)])
+    .filter(([, state]) => state.watching).sort((a, b) => b[1].lastSeen - a[1].lastSeen).map(([card]) => card);
   const top = watching[0] || cards[0];
   const buttons = playButtons(top);
   buttons.append(el("button", {textContent: "Details", onclick: () => openTitle(top)}));
