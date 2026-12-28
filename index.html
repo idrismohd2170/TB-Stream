@@ -180,6 +180,7 @@ const size = n => n >= 2**30 ? (n / 2**30).toFixed(1) + " GB" : Math.round(n / 2
 const code = e => e.episode === null ? "" : `S${e.season} E${e.episode}`;
 
 async function play(entry, fromStart = false) {
+  lastError = "";  // the same failure twice must show twice
   say(`Opening ${entry.file.name} in mpv…`);
   try {
     await api("/api/play", {kind: entry.item.kind, id: entry.item.id, file_id: entry.file.id, from_start: fromStart});
@@ -194,7 +195,12 @@ async function setWatched(entry) {
 // ---- views ----
 const titleHash = card => "#title/" + encodeURIComponent(card.key);
 const hue = text => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-function openTitle(card) { season = null; location.hash = titleHash(card); }
+function openTitle(card) {
+  season = null;
+  $("search").value = "";
+  if (location.hash === titleHash(card)) render();  // no hashchange would follow
+  else location.hash = titleHash(card);
+}
 
 function poster(card) {
   wantArt(card);
@@ -262,7 +268,7 @@ function detail(card) {
 }
 
 function view(route, words) {
-  if (route === "#settings" || !loaded) return [];
+  if (!loaded || (route === "#settings" && !words.length)) return [];
   if (words.length) {
     const found = cards.filter(c => {
       const text = [c.title, c.year, ...c.entries.map(e => e.file.name)].join(" ").toLowerCase().replace(/[._]/g, " ");
@@ -299,7 +305,7 @@ function render() {
   if (same) document.querySelectorAll(".row").forEach((r, i) => r.scrollLeft = rows[i] || 0);
   window.scrollTo(0, same ? y : 0);
   shownRoute = route;
-  $("keyForm").hidden = route !== "#settings";
+  $("keyForm").hidden = route !== "#settings" || words.length > 0;
   for (const a of document.querySelectorAll("nav a"))
     a.hash === route ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
 }

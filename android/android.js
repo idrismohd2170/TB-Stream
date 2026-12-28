@@ -49,7 +49,7 @@
 
   // Android = the Java bridge, storage = localStorage, now = clock in milliseconds.
   function createApp(Android, storage, now) {
-    let items = null, errors = [], lastError = "", nextId = 0;
+    let items = null, errors = [], lastError = "", nextId = 0, starting = false, launched = -Infinity;
     const waiting = new Map();
 
     const read = (name, fallback) => {
@@ -105,7 +105,15 @@
     const link = (kind, itemId, fileId) =>
       get(`${KINDS[kind][0]}/requestdl?${KINDS[kind][1]}=${itemId}&file_id=${fileId}`);
 
+    // A second tap would make Android cancel one launch and lose the record of the other.
     async function play(kind, itemId, fileId, fromStart) {
+      if (starting || now() - launched < 2000) return;
+      starting = true;
+      try { await launch(kind, itemId, fileId, fromStart); }
+      finally { starting = false; }
+    }
+
+    async function launch(kind, itemId, fileId, fromStart) {
       lastError = "";
       const item = (await library()).items.find(i => i.kind === kind && i.id === itemId);
       const file = item?.files.find(f => f.id === fileId);
@@ -124,6 +132,7 @@
       const problem = Android.play(url, file.name, Math.max(1, Math.round(position * 1000)),
         JSON.stringify(subs));
       if (problem) throw new Error(problem);
+      launched = now();
     }
 
     function save(key, position, duration, watched) {
@@ -139,8 +148,9 @@
       const playing = read("tb.playing", null);
       if (!text || !playing) return;
       write("tb.playing", null);
+      launched = -Infinity;
       const result = JSON.parse(text);
-      if (!result.ok) { lastError = "mpv could not play this file."; return; }
+      if (!result.ok) { lastError = "mpv closed without saying where you stopped."; return; }
       if (result.position >= 0) {  // the user left part way
         const position = result.position / 1000, duration = result.duration / 1000;
         if (position < 10 || !(duration > 0)) return;
@@ -148,10 +158,13 @@
         save(playing.key, watched ? 0 : position, duration, watched);
         return;
       }
-      // No position means mpv reached the end. A dead stream looks the same, so check the time spent.
+      // No position means mpv reached the end of the stream. A dead link looks the same
+      // (mpv-android still answers OK), so judge by the time spent.
       const elapsed = (now() - playing.started) / 1000;
       const duration = read("tb.progress", {})[playing.key]?.duration || 0;
-      if (elapsed < 30 || playing.position + elapsed < duration * 0.5) return;
+      if (elapsed < 30) { lastError = "mpv stopped right away. The link may have failed."; return; }
+      // With no known length yet, ask for five minutes before calling it watched.
+      if (duration ? playing.position + elapsed < duration * 0.5 : elapsed < 300) return;
       save(playing.key, 0, duration, true);
       const item = (await library()).items.find(i => i.kind === playing.kind && i.id === playing.itemId);
       const index = item ? item.files.findIndex(f => f.id === playing.fileId) : -1;

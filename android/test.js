@@ -79,14 +79,27 @@ test("reaching the end marks watched and plays the next episode", async () => {
 });
 
 test("a stream that dies early keeps the position and starts nothing", async () => {
-  const {plays, progress, finish, start} = setup();
+  const {app, plays, progress, finish, start} = setup();
   await start();
   await finish(5);
+  assert.match((await app.api("/api/progress")).error, /stopped right away/);
+  await start();
+  await finish(120);  // unknown length: two minutes is not enough
   assert.deepStrictEqual(await progress(), {});
   await start();
   await finish(100, {position: 600000, duration: 2400000});
   await start();
   await finish(60);  // 600 + 60 s of 2400 s: not the end
   assert.strictEqual((await progress())["t-7-1"].position, 600);
-  assert.strictEqual(plays.length, 3);
+  assert.strictEqual(plays.length, 4);
+});
+
+test("a second tap does not start a second launch", async () => {
+  const {plays, state, start} = setup();
+  await Promise.all([start(), start()]);
+  await start();
+  assert.strictEqual(plays.length, 1);
+  state.time += 3000;
+  await start();
+  assert.strictEqual(plays.length, 2);
 });

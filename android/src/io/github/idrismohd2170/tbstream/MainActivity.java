@@ -43,7 +43,8 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return true; // the bridge below must only ever be visible to our own page
+                // The bridge below must only ever be visible to our own page.
+                return !url.startsWith("file:///android_asset/index.html");
             }
         });
         web.addJavascriptInterface(new Bridge(), "Android");
