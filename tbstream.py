@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
-API_BASE = os.environ.get("TBSTREAM_API_BASE", "https://api.torbox.app/v1/api")
+API_BASE = "https://api.torbox.app/v1/api"
 # kind -> (API section, name of the id parameter in requestdl)
 KINDS = {"t": ("torrents", "torrent_id"), "u": ("usenet", "usenet_id"), "w": ("webdl", "web_id")}
 VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".wmv", ".flv",
@@ -56,9 +56,12 @@ def load_config(path):
         return {}
     try:
         config = json.loads(path.read_text(encoding="utf-8-sig"))  # Notepad may add a BOM
-        if isinstance(config, dict):
+        if not isinstance(config, dict):
+            problem = "it is not a JSON object"
+        elif not isinstance(config.get("mpv_args", []), list):
+            problem = 'mpv_args must be a list, like ["--fullscreen"]'
+        else:
             return config
-        problem = "it is not a JSON object"
     except (OSError, ValueError) as err:
         problem = str(err)
     sys.exit(f"Cannot read {path}: {problem}. Fix or delete the file. "
@@ -66,10 +69,13 @@ def load_config(path):
 
 
 def write_private(path, text):
-    """Write a file only the current user can read (POSIX); Windows relies on the profile ACL."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    """Write a file only the current user can read (POSIX); Windows relies on the profile ACL.
+    The old file stays whole until the new one is complete."""
+    temp = f"{path}.tmp"
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(text)
+    os.replace(temp, path)
 
 
 # ---------------------------------------------------------------- TorBox API
@@ -175,7 +181,9 @@ def match_subs(video, subs, video_count):
 
 def build_item(kind, raw):
     """Turn a mylist entry into what the app needs, or None if nothing is playable yet."""
-    if not (raw.get("download_present") or raw.get("download_finished")):
+    # "present" means the files are still on TorBox; "finished" stays true after they are gone.
+    present = raw.get("download_present")
+    if not (raw.get("download_finished") if present is None else present):
         return None
     files = raw.get("files") or []
     videos = [f for f in files if is_video(f)]
@@ -189,7 +197,6 @@ def build_item(kind, raw):
         "id": raw["id"],
         "name": raw.get("name") or file_name(videos[0]),
         "added": raw.get("created_at") or "",
-        "size": sum(f.get("size") or 0 for f in videos),
         "files": [{
             "id": f["id"],
             "name": file_name(f),
@@ -220,7 +227,7 @@ def fetch_library(client, fresh=False):
 # ---------------------------------------------------------------- mpv
 
 def find_mpv(configured=None):
-    candidates = [configured, os.environ.get("TBSTREAM_MPV"), shutil.which("mpv")]
+    candidates = [configured, shutil.which("mpv")]
     local = os.environ.get("LOCALAPPDATA", "")
     program_files = os.environ.get("ProgramFiles", "")
     candidates += [
@@ -339,7 +346,6 @@ class App:
                 "--force-window=immediate",
                 "--no-resume-playback",  # resume is handled by tbstream.lua
                 *self.config.get("mpv_args", []),
-                *os.environ.get("TBSTREAM_MPV_ARGS", "").split(),
                 f"--playlist-start={start}",
                 f"--playlist={playlist_path}",
             ]

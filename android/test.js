@@ -41,6 +41,9 @@ test("library rules match the desktop app", () => {
     video(1, "S.E2.mkv"), video(3, "sample.mkv", {size: 1})]});
   assert.deepStrictEqual(item.files.map(f => f.id), [1, 2]);
   assert.strictEqual(buildItem("t", {id: 1, cached: true, files: [video(1, "a.mkv")]}), null);
+  const files = [video(1, "a.mkv")];
+  assert.strictEqual(buildItem("t", {id: 1, download_present: false, download_finished: true, files}), null);
+  assert.ok(buildItem("t", {id: 1, download_finished: true, files}));
   const f = name => ({name: `Pack/${name}`, short_name: name.split("/").pop()});
   const subs = [f("S01.E02.eng.srt"), f("1x03.srt"), f("11.srt"), f("Subs/1/English.srt")];
   const names = v => matchSubs(f(v), subs, 3).map(s => s.name.slice(5));

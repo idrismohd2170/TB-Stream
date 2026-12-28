@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 : "${KEYSTORE:?set KEYSTORE to your signing key file}" "${KEYSTORE_PASS:?set KEYSTORE_PASS}"
 export KEYSTORE_PASS
 JAR=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
-VERSION_CODE=${VERSION_CODE:-2}
+VERSION_CODE=${VERSION_CODE:-3}
 
 rm -rf build && mkdir -p build/assets build/classes
 # The page is shared with the desktop app; only the script tag is added here.

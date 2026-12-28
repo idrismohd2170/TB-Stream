@@ -30,7 +30,8 @@
   }
 
   function buildItem(kind, raw) {
-    if (!(raw.download_present || raw.download_finished)) return null;
+    // "present" means the files are still on TorBox; "finished" stays true after they are gone.
+    if (!(raw.download_present ?? raw.download_finished)) return null;
     const files = raw.files || [];
     let videos = files.filter(isVideo);
     const real = videos.filter(f => !isSample(f));
@@ -41,7 +42,6 @@
     const subs = files.filter(f => SUB.test(fileName(f)));
     return {
       kind, id: raw.id, name: raw.name || fileName(videos[0]), added: raw.created_at || "",
-      size: videos.reduce((total, f) => total + (f.size || 0), 0),
       files: videos.map(f => ({id: f.id, name: fileName(f), size: f.size || 0,
         subs: matchSubs(f, subs, videos.length).map(s => ({id: s.id, name: fileName(s)}))})),
     };

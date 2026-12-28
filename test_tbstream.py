@@ -146,6 +146,17 @@ class AppTest(Base):
             client.download_link(kind, 5, 1)
             self.assertEqual(MockTorBox.requests[-1][1][name], "5")
 
+    def test_removed_downloads_are_not_listed(self):
+        files = [video(1, "a.mp4")]
+        gone = {"id": 1, "download_present": False, "download_finished": True, "files": files}
+        self.assertIsNone(tbstream.build_item("t", gone))
+        self.assertIsNotNone(tbstream.build_item("t", {"id": 1, "download_finished": True, "files": files}))
+
+    def test_mpv_args_must_be_a_list(self):
+        (Path(self.tmp.name) / "config.json").write_text('{"mpv_args": "--fs"}', encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            tbstream.App(1)
+
     def test_subtitle_matching(self):
         def f(name):
             return {"name": f"Pack/{name}", "short_name": name.rsplit("/", 1)[-1]}

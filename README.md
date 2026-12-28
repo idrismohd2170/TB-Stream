@@ -24,14 +24,17 @@ Leaving mpv part way saves your place. Letting a video finish marks it watched a
 next one if it is in the same download. To stop, leave mpv with the Back button.
 
 The key is kept in the app's private storage and is not backed up. Download links are handed to
-mpv-android. A video that breaks off on its very first play may be marked watched, because
-mpv-android reports that the same way as reaching the end.
+mpv-android.
+
+mpv-android reports a broken stream the same way as reaching the end. So on a video's first play,
+it is marked watched only after five minutes, and a stream that breaks after that may be marked
+watched by mistake.
 
 ### Build the APK yourself
 
 ```sh
 sudo apt install default-jdk zip android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange
-KEYSTORE=/path/to/tbstream.keystore KEYSTORE_PASS=... VERSION_CODE=2 android/build.sh
+KEYSTORE=/path/to/tbstream.keystore KEYSTORE_PASS=... VERSION_CODE=3 android/build.sh
 ```
 
 Use the same keystore every time, or Android will refuse to update the app. Keep it out of git.
@@ -60,8 +63,8 @@ Keep the terminal window open while you watch. Press Ctrl+C to stop.
 ## What it does
 
 - Lists torrents, Usenet and web downloads that are ready to play
-- Search, filter by source, sort by date, name or size
-- Plays in mpv; a season pack becomes a playlist, so the next episode follows on
+- Movies and series as poster cards, with search and season tabs
+- Plays in mpv; the next episode follows on when it is in the same download
 - Remembers your position, shows "Continue watching", marks files watched at 90%
 - Loads matching subtitle files that came with the download
 
