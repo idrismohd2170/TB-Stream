@@ -3,7 +3,7 @@
 - [x] Desktop app (commit 1a0d8ce)
 - [x] Audit fixes: cut-off stream marked watched, bad config wiped, subtitle matching,
       partial-load warning lost, expired items listed, broken API reply crash
-- [ ] Android app logic (JavaScript port of the library rules) with tests
+- [x] Android app logic (JavaScript port of the library rules) with tests
 - [ ] Android shell (Java WebView + mpv-android intent)
 - [ ] Build signed APK (android/build.sh), check it, docs
 

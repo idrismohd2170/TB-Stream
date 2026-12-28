@@ -80,6 +80,7 @@ function el(tag, props = {}, ...children) {
 }
 function say(text) { $("message").textContent = text; $("message").hidden = !text; }
 async function api(path, body) {
+  if (window.localApi) return window.localApi(path, body);  // Android app
   const res = await fetch(path, body && {method: "POST", body: JSON.stringify(body),
     headers: {"Content-Type": "application/json", "X-TBStream": "1"}});
   const data = await res.json();
@@ -183,12 +184,15 @@ $("keyForm").onsubmit = async e => {
   } catch (err) { say(err.message); }
 };
 
+window.onPlayerReturn = () => { if (!$("library").hidden) poll(true).catch(e => say(e.message)); };
+
 (async () => {
   try {
     const status = await api("/api/status");
     if (!status.has_key) $("keyForm").hidden = false;
     else await load(false);
-    if (!status.mpv) say("mpv was not found. Install it, then reload this page (see README).");
+    if (!status.mpv) say(window.localApi ? "Install the mpv-android app, then reopen TB-Stream."
+      : "mpv was not found. Install it, then reload this page (see README).");
   } catch (e) { say(e.message); }
   setInterval(() => { if (!document.hidden && !$("library").hidden) poll().catch(() => {}); }, 5000);
 })();
