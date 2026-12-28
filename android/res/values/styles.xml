@@ -1,3 +1,8 @@
 <resources>
-    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- The page is always dark, so the system bars are too. -->
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">#0D0C16</item>
+        <item name="android:navigationBarColor">#0A0912</item>
+    </style>
 </resources>

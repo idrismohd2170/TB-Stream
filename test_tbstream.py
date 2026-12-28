@@ -131,6 +131,7 @@ class AppTest(Base):
         self.assertEqual(self.call("/api/key", {"api_key": "good"}, headers={})[0], 403)
         self.assertEqual(self.call("/api/status", headers={"Host": "evil.example"})[0], 403)
         self.assertEqual(self.call("/stream/guess/t/7/1")[0], 404)
+        self.assertEqual(self.call("/catalog.js")[0], 200)
 
     def test_watched_toggle_rejects_path_tricks(self):
         self.assertEqual(self.call("/api/watched", {"key": "../../x", "watched": True})[0], 400)

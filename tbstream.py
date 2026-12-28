@@ -405,6 +405,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/":
                 return self.send(200, (APP_DIR / "index.html").read_bytes(),
                                  "text/html; charset=utf-8")
+            if url.path == "/catalog.js":
+                return self.send(200, (APP_DIR / "catalog.js").read_bytes(),
+                                 "text/javascript; charset=utf-8")
             if url.path == "/api/status":
                 return self.send(200, {"has_key": bool(self.app.api_key),
                                        "mpv": find_mpv(self.app.config.get("mpv_path"))})

@@ -3,6 +3,15 @@
 A small app that lists your TorBox library and plays it in [mpv](https://mpv.io).
 It comes as an Android APK, and as a desktop version that runs in your browser.
 
+## What it looks like
+
+A poster grid with Home, Movies and Series. Downloads of the same show are merged into one card
+with season tabs and episode thumbnails.
+
+Posters and descriptions come from Cinemeta, the free metadata service Stremio uses. No key is
+needed, but **it receives the title names** from your library. A card is only given artwork when
+the title matches exactly; otherwise it shows the name on a plain colour.
+
 ## Android
 
 Needs Android 7 or newer and the **mpv-android** app (`is.xyz.mpv`, on Google Play or F-Droid).
@@ -12,7 +21,7 @@ Needs Android 7 or newer and the **mpv-android** app (`is.xyz.mpv`, on Google Pl
 3. Open TB-Stream and paste your TorBox API key.
 
 Leaving mpv part way saves your place. Letting a video finish marks it watched and starts the
-next one in the same download. To stop, leave mpv with the Back button.
+next one if it is in the same download. To stop, leave mpv with the Back button.
 
 The key is kept in the app's private storage and is not backed up. Download links are handed to
 mpv-android. A video that breaks off on its very first play may be marked watched, because
@@ -26,7 +35,7 @@ KEYSTORE=/path/to/tbstream.keystore KEYSTORE_PASS=... VERSION_CODE=2 android/bui
 ```
 
 Use the same keystore every time, or Android will refuse to update the app. Keep it out of git.
-Logic tests: `node --test android/test.js`
+Logic tests: `node --test android/test.js test_catalog.js`
 
 ## Desktop setup
 

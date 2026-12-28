@@ -47,8 +47,17 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "Android");
+        web.setBackgroundColor(0xFF0D0C16);
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    /** Back closes the open title before it closes the app. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
     }
 
     @Override
