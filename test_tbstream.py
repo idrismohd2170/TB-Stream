@@ -145,6 +145,28 @@ class AppTest(Base):
             client.download_link(kind, 5, 1)
             self.assertEqual(MockTorBox.requests[-1][1][name], "5")
 
+    def test_subtitle_matching(self):
+        def f(name):
+            return {"name": f"Pack/{name}", "short_name": name.rsplit("/", 1)[-1]}
+        subs = [f("S01.E02.eng.srt"), f("1x03.srt"), f("11.srt"), f("Subs/1/English.srt")]
+        names = lambda video: [s["name"][5:] for s in tbstream.match_subs(f(video), subs, 3)]
+        self.assertEqual(names("Show.S01E02.mkv"), ["S01.E02.eng.srt"])
+        self.assertEqual(names("Show.S01E03.mkv"), ["1x03.srt"])
+        self.assertEqual(names("1.mkv"), ["Subs/1/English.srt"])
+
+    def test_broken_config_stops_instead_of_being_overwritten(self):
+        path = Path(self.tmp.name) / "config.json"
+        path.write_text(r'{"mpv_path": "C:\Tools\mpv.exe",}', encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            tbstream.App(1)
+        path.write_text('\ufeff{"api_key": "good"}', encoding="utf-8")
+        self.assertEqual(tbstream.App(1).api_key, "good")
+
+    def test_partial_load_warning_survives_reload(self):
+        self.app.config["api_key"] = "good"
+        self.call("/api/library")
+        self.assertTrue(json.loads(self.call("/api/library")[1])["errors"])
+
 
 @unittest.skipUnless(shutil.which("mpv") and shutil.which("ffmpeg"), "needs mpv and ffmpeg")
 class PlaybackTest(Base):
@@ -173,6 +195,20 @@ class PlaybackTest(Base):
         time.sleep(6)  # let the periodic save run again
         self.app.stop_player()
         self.assertNotIn("Lua error", log.read_text(errors="replace"))
+
+    def test_cut_off_stream_is_not_marked_watched(self):
+        clip = Path(self.tmp.name) / "clip.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=60:s=160x90:r=10",
+                        "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(clip)], check=True)
+        data = clip.read_bytes()
+        MockTorBox.clip = data[:len(data) // 2]  # header says 60s, the data stops half way
+        self.app.config.update(api_key="good",
+                               mpv_args=["--vo=null", "--ao=null", "--no-config", "--no-terminal"])
+        self.app.play("t", 7, 2)  # last file, so mpv exits at its end
+        self.app.player.wait(timeout=90)
+        saved = self.app.progress()["t-7-2"]
+        self.assertFalse(saved["watched"])
+        self.assertGreater(saved["position"], 10)
 
 
 if __name__ == "__main__":

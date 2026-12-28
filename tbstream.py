@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """TB-Stream: browse your TorBox library and play it in mpv. Standard library only."""
 import argparse
+import http.client
 import json
 import os
 import re
@@ -25,7 +26,7 @@ KINDS = {"t": ("torrents", "torrent_id"), "u": ("usenet", "usenet_id"), "w": ("w
 VIDEO_EXT = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".m2ts", ".wmv", ".flv",
              ".mpg", ".mpeg", ".ogv", ".3gp", ".vob", ".iso"}
 SUB_EXT = {".srt", ".ass", ".ssa", ".vtt", ".sub"}
-EPISODE_RE = re.compile(r"s\d{1,2}[ ._-]?e\d{1,3}|\b\d{1,2}x\d{2,3}\b", re.I)
+EPISODE_RE = re.compile(r"s(\d{1,2})[ ._-]?e(\d{1,3})|(?<![a-z\d])(\d{1,2})x(\d{2,3})(?![a-z\d])", re.I)
 PAGE_SIZE = 1000
 
 
@@ -47,6 +48,21 @@ def read_json(path, default):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return default
+
+
+def load_config(path):
+    """A typo must stop the app: silently starting empty would overwrite the file later."""
+    if not path.exists():
+        return {}
+    try:
+        config = json.loads(path.read_text(encoding="utf-8-sig"))  # Notepad may add a BOM
+        if isinstance(config, dict):
+            return config
+        problem = "it is not a JSON object"
+    except (OSError, ValueError) as err:
+        problem = str(err)
+    sys.exit(f"Cannot read {path}: {problem}. Fix or delete the file. "
+             "In Windows paths write \\\\ instead of \\.")
 
 
 def write_private(path, text):
@@ -77,10 +93,12 @@ class TorBox:
             except (ValueError, AttributeError):
                 detail = None
             raise TorBoxError(detail or f"TorBox answered HTTP {err.code}") from None
-        except (urllib.error.URLError, OSError) as err:
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as err:
             raise TorBoxError(f"Cannot reach TorBox: {getattr(err, 'reason', err)}") from None
         except ValueError:
             raise TorBoxError("TorBox sent a reply that is not JSON") from None
+        if not isinstance(body, dict):
+            raise TorBoxError("TorBox sent an unexpected reply")
         if not body.get("success"):
             raise TorBoxError(body.get("detail") or body.get("error") or "TorBox request failed")
         return body.get("data")
@@ -133,24 +151,31 @@ def is_sample(f):
     return "sample" in file_name(f).lower() and (f.get("size") or 0) < 300 * 1024 * 1024
 
 
+def episode_of(text):
+    found = list(EPISODE_RE.finditer(text))
+    return tuple(int(g) for g in found[-1].groups() if g) if found else None
+
+
 def match_subs(video, subs, video_count):
     """External subtitle files that belong to this video."""
     if video_count == 1:
         return subs
     stem = os.path.splitext(file_name(video))[0].lower()
-    episode = EPISODE_RE.search(stem)
+    episode = episode_of(stem)
     found = []
     for sub in subs:
         full = str(sub.get("name") or file_name(sub)).lower()
-        other = EPISODE_RE.search(full)
-        if stem in full or (episode and other and episode.group() == other.group()):
+        # "Show.S01E02.en.srt" or "Subs/Show.S01E02/English.srt", but not "11.srt" for "1.mkv".
+        named = any(part == stem or part.startswith((stem + ".", stem + "_", stem + "-"))
+                    for part in full.split("/"))
+        if named or (episode and episode_of(full) == episode):
             found.append(sub)
     return found
 
 
 def build_item(kind, raw):
     """Turn a mylist entry into what the app needs, or None if nothing is playable yet."""
-    if not (raw.get("download_present") or raw.get("download_finished") or raw.get("cached")):
+    if not (raw.get("download_present") or raw.get("download_finished")):
         return None
     files = raw.get("files") or []
     videos = [f for f in files if is_video(f)]
@@ -221,9 +246,10 @@ class App:
     def __init__(self, port):
         self.port = port
         self.dir = data_dir()
-        self.config = read_json(self.dir / "config.json", {})
+        self.config = load_config(self.dir / "config.json")
         self.secret = secrets.token_urlsafe(16)
         self.items = None
+        self.errors = []
         self.player = None
         self.last_error = ""
         self.lock = threading.Lock()
@@ -248,9 +274,8 @@ class App:
             items, errors = fetch_library(self.client(), fresh)
             if errors and not items:
                 raise TorBoxError("; ".join(errors))
-            self.items = items
-            return items, errors
-        return self.items, []
+            self.items, self.errors = items, errors
+        return self.items, self.errors
 
     def progress(self):
         result = {}

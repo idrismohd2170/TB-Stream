@@ -21,11 +21,12 @@ local function progress_path()
     return utils.join_path(progress_dir, entry.key .. ".json")
 end
 
-local function save(finished)
+local function save()
     -- Ignore the first seconds, so opening the wrong file does not overwrite anything.
     if not entry or not duration or duration <= 0 then return end
-    if not finished and (not position or position < 10) then return end
-    local watched = finished or position / duration >= 0.9
+    if not position or position < 10 then return end
+    -- Judged by position only: a dropped connection also ends with reason "eof".
+    local watched = position / duration >= 0.9
     local old = read_json(progress_path())
     local f = io.open(progress_path(), "w")
     if not f then return end
@@ -66,10 +67,10 @@ mp.observe_property("time-pos", "number", function(_, value)
     if value then position = value end
 end)
 
-mp.add_periodic_timer(5, function() save(false) end)
-mp.observe_property("pause", "bool", function() save(false) end)
+mp.add_periodic_timer(5, function() save() end)
+mp.observe_property("pause", "bool", function() save() end)
 
-mp.register_event("end-file", function(event)
-    save(event.reason == "eof")
+mp.register_event("end-file", function()
+    save()
     entry = nil
 end)
