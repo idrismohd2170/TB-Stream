@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.idrismohd2170.tbstream">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Android 11+ hides other apps unless they are named here. -->
+    <queries>
+        <package android:name="is.xyz.mpv" />
+    </queries>
+
+    <!-- No backup: the API key stays on this device. -->
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/icon"
+        android:label="TB-Stream"
+        android:theme="@style/AppTheme">
+        <!-- configChanges: mpv rotates the screen; the page must not reload underneath it. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

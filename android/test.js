@@ -1,4 +1,4 @@
-// Run with: node --test android/
+// Run with: node --test android/test.js
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert");

@@ -1,9 +1,34 @@
 # TB-Stream
 
-A small local app that lists your TorBox library and plays it in [mpv](https://mpv.io).
-It runs only on your computer. No packages to install beyond Python and mpv.
+A small app that lists your TorBox library and plays it in [mpv](https://mpv.io).
+It comes as an Android APK, and as a desktop version that runs in your browser.
 
-## Setup
+## Android
+
+Needs Android 7 or newer and the **mpv-android** app (`is.xyz.mpv`, on Google Play or F-Droid).
+
+1. Install mpv-android.
+2. Copy `TB-Stream.apk` to your device and open it. Allow "install unknown apps" when asked.
+3. Open TB-Stream and paste your TorBox API key.
+
+Leaving mpv part way saves your place. Letting a video finish marks it watched and starts the
+next one in the same download. To stop, leave mpv with the Back button.
+
+The key is kept in the app's private storage and is not backed up. Download links are handed to
+mpv-android. A video that breaks off on its very first play may be marked watched, because
+mpv-android reports that the same way as reaching the end.
+
+### Build the APK yourself
+
+```sh
+sudo apt install default-jdk zip android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange
+KEYSTORE=/path/to/tbstream.keystore KEYSTORE_PASS=... VERSION_CODE=2 android/build.sh
+```
+
+Use the same keystore every time, or Android will refuse to update the app. Keep it out of git.
+Logic tests: `node --test android/test.js`
+
+## Desktop setup
 
 1. Install **Python 3.9 or newer** and **mpv**.
 

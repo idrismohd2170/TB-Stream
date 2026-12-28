@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 config.json
 mpv.exe
+android/build/
+*.keystore
+*.jks
+*.apk
+*.idsig

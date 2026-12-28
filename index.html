@@ -22,7 +22,8 @@ button.primary{background:var(--accent);color:var(--on);border-color:var(--accen
 summary,.row{display:flex;gap:10px;align-items:center;padding:11px 13px}
 summary{cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
-.row{border-top:1px solid var(--line)}
+.row{border-top:1px solid var(--line);flex-wrap:wrap;justify-content:flex-end}
+.row>.grow{flex:1 1 220px}
 .card>.row:first-child{border-top:0}
 .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .meta{color:var(--muted);font-size:13px}

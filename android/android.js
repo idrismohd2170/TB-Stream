@@ -193,4 +193,6 @@
   root.tbReply = app.reply;
   root.tbResume = () => app.collect().catch(e => console.error(e))
     .then(() => root.onPlayerReturn && root.onPlayerReturn());
+  // A result can arrive before the page exists, if Android closed the app while mpv was open.
+  root.addEventListener("load", root.tbResume);
 })(typeof window === "undefined" ? null : window);
